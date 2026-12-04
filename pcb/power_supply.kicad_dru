@@ -1,0 +1,11 @@
+(version 1)
+(rule "HV_rail_to_rail"
+  (constraint clearance (min 1.25mm))
+  (condition "A.NetName == '/+HV' && B.NetName == '/-HV'"))
+
+
+# Package pin spacing: the rectifiers D2 / D4 (SMA, 600 V parts) and the transformers T1 / T2 have their own pins closer
+# than the HV_SW class clearance (2.5 mm). Inside those courtyards only the parts' own pin spacing applies.
+(rule "HV_SW package pin spacing"
+  (constraint clearance (min 1.0mm))
+  (condition "A.Net != B.Net && ((A.intersectsCourtyard('D2') && B.intersectsCourtyard('D2')) || (A.intersectsCourtyard('D4') && B.intersectsCourtyard('D4')) || (A.intersectsCourtyard('T1') && B.intersectsCourtyard('T1')) || (A.intersectsCourtyard('T2') && B.intersectsCourtyard('T2')))"))

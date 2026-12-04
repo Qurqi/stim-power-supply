@@ -1,10 +1,3 @@
-# LTspice waveforms and caches (regenerate by running the netlist)
-*.raw
-*.op.raw
-*.log.raw
-*.db
-sim_ladder/*_status*.txt
-
 # KiCad local state and backups
 *.kicad_prl
 *-backups/
@@ -12,16 +5,16 @@ fp-info-cache
 _autosave-*
 *.lck
 \#auto_saved_files#
-pcb/tools/exported.net
-pcb/tools/erc.json
-pcb/tools/bom_actual.csv
+
+# LTspice waveforms (regenerate by running the netlist)
+*.raw
 
 # Office lock files
 ~$*
 
+# KiCad local history
+.history/
+
 # Python
 __pycache__/
 *.pyc
-
-# KiCad local history
-.history/
