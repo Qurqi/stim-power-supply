@@ -2,7 +2,7 @@
 
 `stim_supply.cir` is a SPICE netlist of the schematic (rev 1.3, with the JLCPCB part values). Every element is named after its
 schematic reference designator (R6, C12, MQ2 = Q2, LT1p/LT1s = T1, …), so you can read it side by side
-with `pcb/power_supply.kicad_sch` and `DESIGN.md`. Where several identical parts are lumped into one
+with `KiCAD_schematics_and_pcb/power_supply.kicad_sch` and `DESIGN.md`. Where several identical parts are lumped into one
 element, the name says so: `C16_C18` is C16–C18 in parallel, `R15_R17` is R15–R17 in series.
 
 ## Running it

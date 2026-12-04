@@ -9,8 +9,9 @@ library with an LCSC number, hand-solder footprints. Ready for layout. T1/T2 are
 | Path | What |
 |---|---|
 | `DESIGN.md` | **Start here.** How the circuit works, every part with its calculation, layout rules, what to simulate |
-| `pcb/power_supply.kicad_pro` | KiCad 10 project. The top sheet is a block diagram; each block is its own sheet |
-| `pcb/lib/` | project symbols (LM51551, DA2034-ALD), footprints (DA2034, MINI fuse holder, Micro-Fit 43650-0203, Legion rocker switch) and a 3D model |
+| `KiCAD_schematics_and_pcb/power_supply.kicad_pro` | KiCad 10 project. The top sheet is a block diagram; each block is its own sheet |
+| `KiCAD_schematics_and_pcb/lib/` | project symbols (LM51551, DA2034-ALD), footprints (DA2034, MINI fuse holder, Micro-Fit 43650-0203, Legion rocker switch) and a 3D model |
+| `Datasheets/` | datasheets for the major parts and the transformer, named by reference designator |
 | `sim/` | SPICE simulation of the schematic, with expected results |
 | `calc/LM5155_flyback_calculator.xlsx` | TI's design calculator with this design entered (source of the [calc] numbers) |
 

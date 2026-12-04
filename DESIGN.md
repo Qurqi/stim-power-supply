@@ -1,6 +1,6 @@
 # ±102 V flyback supply: how it works, part by part
 
-Simplified design, rev 1.3, 3 Dec 2026 (feedback senses +HV to −HV, over-voltage failsafe and fault header, on-board battery switch). Read this next to the schematic (`pcb/power_supply.kicad_sch`).
+Simplified design, rev 1.3, 3 Dec 2026 (feedback senses +HV to −HV, over-voltage failsafe and fault header, on-board battery switch). Read this next to the schematic (`KiCAD_schematics_and_pcb/power_supply.kicad_sch`).
 Reference designators here match the schematic.
 
 Where each number comes from:

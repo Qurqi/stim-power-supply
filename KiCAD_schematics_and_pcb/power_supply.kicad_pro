@@ -178,7 +178,6 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
-          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -190,7 +189,6 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
-          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -202,7 +200,6 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
-          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -587,8 +584,8 @@
     "meta": {
       "version": 5
     },
-    "net_colors": {},
-    "netclass_assignments": {},
+    "net_colors": null,
+    "netclass_assignments": null,
     "netclass_patterns": [
       {
         "netclass": "HV_SW",
@@ -825,7 +822,7 @@
         "uuid": "6f0d1c2a-1b2c-4d3e-9f10-2a3b4c5d6e7f"
       }
     ],
-    "used_designators": "#FLG4-5,C14,C38-49,J4,Q8,R5,R54-56,U9",
+    "used_designators": "R5,R54-56,J4,#FLG4-5,C14,C38-49,Q8,U9",
     "variants": []
   },
   "sheets": [
