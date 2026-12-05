@@ -2,7 +2,7 @@
 
 ![3D render of the STIM power board](docs/board_3d.png)
 
-*KiCad 3D render of the board, parts placed, not yet routed. Low-voltage primary on the left, ±102 V secondary
+*KiCad 3D render of the routed board (2 layers). Low-voltage primary on the left, ±102 V secondary
 right of the isolation barrier. Top view: [docs/board_top.png](docs/board_top.png).*
 
 Makes about ±101 V (the span +HV to −HV regulated at 202.8 V) from a 9–12.6 V battery for the stimulator's channel boards: one LM51551
