@@ -148,10 +148,14 @@ the network: +HV peaked at 128 V with 680 nF, and still 124 V with C12 = 4.7 µF
 | C14 | 2.2 nF | CS filter: τ = 200 Ω × 2.2 nF = 440 ns, longer than the current spike at turn-on (charging transformer capacitance). At 470 pF U1 saw the spike as the limit and skipped pulses [sim] |
 
 **Transformer pins** (from LCSC's EasyEDA data; check against Coilcraft's drawing before ordering):
-primary starts pins 7–10 (dot) → VIN, ends pins 3–6 → SW. The four primary windings are paralleled on the PCB.
+primary starts pins 7–10 (dot), ends pins 3–6. The four primary windings are paralleled on the PCB.
 Secondary pin 1 (dot) and pin 12. Pins 2 and 11 not connected.
-- T1: pin 1 → SGND, pin 12 → SEC_P → D2 → +HV
-- T2: pin 1 → −HV, pin 12 → SEC_N → D4 → SGND
+- T1 (mirrored, 10 Dec 2026): pins 7–10 (dot) → SW, pins 3–6 → VIN; pin 1 (dot) → SEC_P → D2 → +HV, pin 12 → SGND.
+  Both windings are reversed, so the flyback phasing is unchanged; what changes is which winding ends sit on the
+  switching nodes. [sim] with an assumed 90 % of the 128 pF interwinding capacitance at the dot ends: T1 and T2 no
+  longer match, +HV rises about 3 V (10 mA per rail) to 4.7 V (171 mA per rail, +105.8 V) and −HV falls by as much,
+  T1 peak 8.5 A. See `T1_swap_test/sim/`. The rest of this document and `sim/stim_supply.cir` still describe the original T1 wiring.
+- T2: pins 7–10 (dot) → VIN, pins 3–6 → SW; pin 1 → −HV, pin 12 → SEC_N → D4 → SGND
 
 ### Primary clamp (D1, R8–R10, C15)
 Not all the flux in a transformer links to the secondary. The leftover "leakage inductance" (≤ 0.25 µH per
