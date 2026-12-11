@@ -1,0 +1,417 @@
+* STIM +/-102 V flyback supply - simplified circuit (schematic rev 1.3, 3 Dec 2026, JLCPCB part values)
+*
+* Opens in LTspice (File > Open, then Run) and in ngspice. Element names use the schematic's reference
+* designators, so every line maps to a part in pcb/power_supply.kicad_sch. See sim/README.md.
+*
+* Choose what to simulate with MODE:
+*   MODE 1  steady state at 9 V in:     131 mA per rail, stepping to 171 mA per rail at 3 ms. 8 ms.
+*   MODE 2  the same at 12.6 V in.
+*   MODE 3  start-up from 0 V at 9.1 V in (U1 turns on at 9.0 V), 91 mA per rail (channels idle). 80 ms. Checks overshoot and start-up current.
+*   MODE 4  start-up as MODE 3, but the load is one channel board (Rev 1) with NCH channel models connected,
+*           commanded by CMD1 / CMD2 (mA; 0 = idle) from TCMD = 60 ms. No other load. 100 ms. See CHANNEL BOARD near the end.
+*   MODE 5  over-voltage test: steady state at 9 V, 10 mA per rail; U3's LED path breaks at TFAIL = 5 ms (dead
+*           feedback), so both rails climb until the over-voltage latch stops U1. 30 ms.
+*   MODE 6  over-voltage test on -HV only: as MODE 5 with the feedback intact, but a fault current IFN pulls -HV
+*           further negative from TFAIL. 30 ms.
+* Modes 1 and 2 skip start-up: node voltages are preset near the operating point with .ic.
+*
+* Where values come from:  [DS] datasheet   [calc] TI calculator   [ASSUME] assumption
+* Simplifications: U1 is a behavioural model (not TI's); PGND and SGND are the same node (0) here,
+* which is fine for regulation but hides anything that crosses the isolation gap.
+
+.param MODE=3
+.param VIN=if(MODE==2,12.6,if((MODE>=3)&(MODE<=4),9.1,9))
+.param SU=if((MODE>=3)&(MODE<=4),1,0)              ; 1 = start-up run
+.param ON=1-SU                         ; 1 = preset .ic values are used
+.param TEND=140m
+.param FSW=252k                        ; set by R1 = 86.6 k [calc]
+.param TSW={1/FSW}
+.param ILOAD={if(MODE>=5,0.010,if(MODE==3,0.091,if(MODE==4,0,0.131)))} ; resistive load per rail before the step, A
+.param ISTEP={if(MODE>=3,0,0.040)}     ; added per rail at 3 ms, A
+.param RLD={101.4/max(ILOAD,1e-7)}
+.param CHB={if(MODE==4,1,0)}           ; 1 = channel board connected to J3
+.param NCH=2                           ; channels fitted on that board: 0, 1 or 2
+.param CMD1=0                          ; channel 1 current command, mA (+ = sources into its load, - = sinks)
+.param CMD2=0                          ; channel 2 current command, mA
+.param RLOAD=10k                       ; each channel's load (dummy head), ohm. In compliance while RLOAD < (rail - 10 V)/I - 1 k: 8.2 k at 10 mA
+.param TCMD=60m                        ; time the commands switch on (after start-up), s
+.param RSTEP={101.4/max(ISTEP,1e-7)}
+.param CTR=1.0                         ; U3 current transfer ratio; 1.0 is the assumed minimum [DS 1.0-2.6]
+.param TSWON={if(SU==1,1m,0)}           ; SW1 switched ON
+.param TFAIL=5m                        ; MODE 5 / 6: when the fault starts
+.param IFN=40m                         ; MODE 6: fault current pulling -HV negative, A
+.param OVPDIS=0                        ; 1 = J5 jumper fitted: over-voltage latches disabled
+.param CTRF=1.0                        ; U5 / U6 (over-voltage optocouplers) CTR
+
+* =====================================================================================================
+* INPUT  (sheet INPUT AND CONTROLLER)
+* =====================================================================================================
+Vbat  BAT0 0 PWL(0 {VIN*ON} 0.2m {VIN})  ; bench supply or battery; ramps up over 0.2 ms in MODE 3
+Rbat  BAT0 BAT1 0.12                     ; source + lead resistance [ASSUME]
+Lbat  BAT1 BAT2 200n                    ; lead inductance [ASSUME]
+Vmeas BAT2 VBF 0                        ; 0 V: measures input current, I(Vmeas)
+* F1 (10 A fuse) not modelled. VBF = VBAT_F (after F1).
+* Battery switch: SW1 (rocker, RT-S02) ON pulls Q8's gate low through R58; Q8 (DMP3013SFV P-MOSFET) connects VBAT_F to VIN.
+* C30 (gate-drain) slows the turn-on so VIN ramps over a few ms. SW1 switches ON at TSWON (1 ms into start-up runs,
+* with the battery already connected; from t = 0 in the preset modes). OFF is open on the board; the model ties R58
+* to VBAT_F instead, which is equivalent because R57 already holds the gate there.
+M8    VIN G8 VBF VBF PDMP
+R57   VBF G8  100k
+R58   G8  SWB 100k
+Bsw   SWB 0   V={if(SU==1, V(VBF)*(1-min(max((time-TSWON)/1u,0),1)), 0)}
+C30   G8  VIN 10n IC={-VIN*ON}
+C31   VBF G8  220n IC={VIN*ON}                     ; keeps Q8 off when the battery is plugged in with SW1 OFF
+.model PDMP VDMOS(pchan Vto=-2 Kp=40 Rd=4m Rs=2m Rg=3 Cgdmax=0.9n Cgdmin=0.15n Cgs=2.6n Cjo=0.7n Is=10p)  ; DMP3013SFV, about 9.5 mohm [model ASSUME]
+C1    VIN C1_x  330u IC={VIN*ON}         ; 330 uF electrolytic
+RC1   C1_x 0    0.25                     ;   its series resistance [ASSUME]
+C2_C9 VIN C29_x 40u  IC={VIN*ON}         ; 8 x 10 uF X7R = 80 uF, about 40 uF at 12 V bias [ASSUME]
+RC29  C29_x 0   1m
+
+* UVLO divider: on at 9.0 V, off at 7.95 V [calc]
+R2    VIN  UVLO 150k
+R3    UVLO 0    30.0k
+C13   UVLO 0    220p IC={ON*(VIN*30/180+0.125)}
+
+* =====================================================================================================
+* U1  LM51551 - behavioural model of what matters here: fixed-frequency clock, peak-current comparator
+*     with slope compensation, max duty, UVLO, gate driver. Thresholds from TI's model.
+* =====================================================================================================
+Vhi    U1_HI  0 5
+* UVLO: U1 turns on when the pin rises past 1.50 V and off when it falls below 1.45 V; while on, U1 pushes
+* 5 uA into the pin, which adds hysteresis through R2 [calc constants]. U1_EN is high (5 V) while U1 runs.
+Suv    U1_HI U1_EN UVLO 0 SWUV
+Ruv    U1_EN 0 1Meg
+.model SWUV SW(Ron=1k Roff=1e12 Vt=1.475 Vh=0.025)
+Bhys   0 UVLO I=if(V(U1_EN)>0.5,5u,0)
+Vclk   U1_CK0 0 PULSE(0 1 0 5n 5n 120n {TSW})               ; clock; 120 ns also acts as leading-edge blanking [ASSUME]
+Bclk   U1_CK  0 V=if(V(U1_EN)>0.5, V(U1_CK0), 0)            ; no clock below the UVLO threshold
+Vdmax  U1_DMX 0 PULSE(0 1 {0.93*TSW} 5n 5n {0.065*TSW} {TSW}) ; maximum duty about 93 %
+Vramp  U1_RMP 0 PULSE(0 46m 0 {TSW-20n} 10n 0 {TSW})        ; internal slope ramp, 46 mV per cycle [calc]
+Bvth   U1_VTH 0 V=min(max(V(COMP)/7-0.17, 0), 0.1)          ; COMP sets the peak-current threshold; 100 mV max = current limit
+Sset   U1_Q U1_HI U1_CK 0 SWL
+* reset (turn Q2 off) when: current reaches the COMP threshold or the 100 mV limit (outside blanking), or max duty, or UVLO
+Brst   U1_RST 0 V=if((((V(CS)+V(U1_RMP)>V(U1_VTH))|(V(CS)>0.1))&(V(U1_CK)<0.5))|(V(U1_DMX)>0.5)|(V(U1_EN)<0.5),1,0)
+Srst   U1_Q 0 U1_RST 0 SWL
+Cq     U1_Q 0 10p
+Rq     U1_Q 0 1G
+.model SWL SW(Ron=10 Roff=1G Vt=0.5 Vh=-0.1)
+Bdrv   U1_DRV 0 V=if(V(U1_Q)>2.5, 6.75, 0)                 ; gate driver, from VCC
+Rdrv   U1_DRV U1_GATE 2                                     ; driver output resistance [ASSUME]
+
+* VCC regulator (C11 not needed in this model) and COMP pull-up R4
+Bvcc   VCC 0 V=min(6.8, max(V(VIN)-0.3, 0))
+R4     VCC COMP 5.1k
+Bea    0 COMP I=if(V(U1_EN)>0.5, 150u, 0)                   ; internal error-amp source current (FB grounded) [ASSUME]
+Ccmp   COMP 0 100p IC={1.6*ON}                              ; pin capacitance [ASSUME]
+Dchi   COMP U1_CLH DCL                                      ; COMP clamps inside U1
+Vchi   U1_CLH 0 2.5
+Dclo   U1_CLL COMP DCL
+Vclo   U1_CLL 0 1.1
+.model DCL D(Is=1e-14 N=1)
+
+* Soft start: U1 charges C12 from its SS pin; Q1 holds COMP within one diode drop of C12
+Bss    0 SS I=if(V(U1_EN)>0.5, 10u, 0)                      ; SS charging current [ASSUME, typical]
+C12    SS 0 1u
+Rss    SS 0 100Meg
+Dss    SS U1_SSC DCL
+Vssc   U1_SSC 0 5
+Q1     0 SS COMP Q3906                                      ; MMBT3906: C=AGND, B=SS, E=COMP
+.model Q3906 PNP(IS=1E-14 VAF=100 BF=200 IKF=0.4 BR=4 CJC=5E-12 CJE=10E-12 RB=20 RC=0.1 RE=0.1 TR=250E-9 TF=450E-12)
+
+* =====================================================================================================
+* POWER STAGE
+* =====================================================================================================
+* T1, T2: Coilcraft DA2034-ALD [DS]: 10 uH +/-10 % (11 uH and 9 uH used, to show uneven sharing), 1:10,
+* 18 mohm primary, 1.75 ohm secondary, 0.25 uH leakage (k = 0.9874), 128 pF between windings (half lumped
+* to the hot secondary end [ASSUME]). Primary dot at VIN; T1 secondary dot at SGND, T2 secondary dot at -HV.
+VT1    VIN  T1_a 0                                          ; 0 V: measures T1 primary current, I(VT1)
+LT1p   T1_a T1_b 11u
+RT1p   T1_b SW   18m
+LT1s   0    T1_c 1.1m
+RT1s   T1_c SEC_P 1.75
+K1     LT1p LT1s 0.9874
+VT2    VIN  T2_a 0                                          ; I(VT2)
+LT2p   T2_a T2_b 9u
+RT2p   T2_b SW   18m
+LT2s   HVN  T2_c 0.9m
+RT2s   T2_c SEC_N 1.75
+K2     LT2p LT2s 0.9874
+Rcore  VIN  SW   230                                        ; core loss, about 0.37 W total [ASSUME: not on the datasheet]
+Cw1 SW SEC_P 64p   ; T1 switching-end capacitance
+Cw2 SW SEC_N 64p   ; T2
+Cs1    SEC_P 0   15p
+Cs2    SEC_N HVN 15p
+
+* Q2 switch CSD19531Q5A [DS 6 mohm at 6 V, 37 nC, 2.7 V threshold; capacitances ASSUME], gate resistor R5
+R5     U1_GATE GATE 4.7
+MQ2    SW GATE SNS SNS CSD19531
+.model CSD19531 VDMOS(Rg=1.3 Vto=2.7 Rd=2.5m Rs=1.5m Rb=3m Kp=150 Cgdmax=1.2n Cgdmin=15p Cgs=2.7n Cjo=1.6n Is=20p)
+
+* Current sense: R6 6 mohm, R7 200 ohm, C14 2.2 nF
+R6     SNS 0  6m
+R7     SNS CS 200
+C14    CS  0  2.2n
+
+* Primary clamp: D1 SS510C, R8-R10 (3 x 300 ohm = 100 ohm), C15 100 nF
+D1     SW VSNUB D_SS510
+R8_R10 VIN VSNUB 100
+C15    VIN VSNUB 100n IC={12*ON}
+.model D_SS510 D(Is=10n Rs=0.1 N=1.5 Cjo=20p tt=20n BV=200)  ; [ASSUME]
+
+* =====================================================================================================
+* +HV OUTPUT   (HVP = +HV)
+* =====================================================================================================
+D2     SEC_P HVP D_ES1J
+C16_C18 HVP C16_x 30u IC={101.2*ON}                         ; 3 x 10 uF 200 V electrolytic
+RC16   C16_x 0 1                                            ;   3 ohm each in parallel [ASSUME]
+C19    HVP C19_x 0.45u IC={101.2*ON}                        ; 1 uF 250 V X7R, about 0.45 uF at 102 V [ASSUME]
+RC19   C19_x 0 20m
+D3     0 HVP D_TVS                                          ; SMBJ130A
+R11_R12 HVP 0 20k                                           ; bleeder, 2 x 10 k
+
+* =====================================================================================================
+* -HV OUTPUT   (HVN = -HV)
+* =====================================================================================================
+D4     SEC_N 0 D_ES1J
+C20_C22 0 C20_x 30u IC={101.2*ON}
+RC20   C20_x HVN 1
+C23    0 C23_x 0.45u IC={101.2*ON}
+RC23   C23_x HVN 20m
+D5     HVN 0 D_TVS
+R13_R14 0 HVN 20k
+
+.model D_ES1J D(Is=5n Rs=0.25 N=2.2 Cjo=12p tt=40n BV=600)   ; 600 V 1 A ultrafast [model ASSUME]
+.model D_TVS  D(Is=1p N=1 BV=150 Ibv=1m Cjo=60p)              ; SMBJ130A, breakdown about 144-160 V
+
+* =====================================================================================================
+* LOADS (the channel boards, via J3)
+* =====================================================================================================
+RLp    HVP 0   {RLD}
+RLn    0   HVN {RLD}
+Bstep  STEP 0 V=if((ON==1)&(time>3m), 1, 0)
+SLp    HVP LSp STEP 0 SWLD
+RSp    LSp 0   {RSTEP}
+SLn    0   LSn STEP 0 SWLD
+RSn    LSn HVN {RSTEP}
+.model SWLD SW(Ron=10m Roff=100Meg Vt=0.5 Vh=0)
+
+* =====================================================================================================
+* MAIN FEEDBACK (senses +HV to -HV, 205 V: the TL431, R18 and D6 sit on -HV)
+* =====================================================================================================
+R15_R17 HVP REF 199.5k                                      ; 3 x 66.5 k 0.1 %
+R18    REF HVN 2.49k                                        ; sets +HV - -HV = 202.8 V
+XU2    TLK REF HVN TL431                                      ; TL431B: cathode, ref, anode
+Q3     KC QB TLK QHV                                        ; MMBTA42 cascode: C=KC, B, E=TL431 cathode
+R19_R21 HVP QB 300k                                         ; 3 x 100 k: base bias
+D6     HVN QB DZ12                                            ; BZT52C12 holds the base at 12 V
+R22_R24 HVP LA 45k                                          ; 3 x 15 k: LED current
+R25    LA KC 2k                                             ; across the LED
+Bfb    FBX 0 V={if((MODE==5)&(time>TFAIL),0,1)}
+Sfb    LA LA3 FBX 0 SWLD                                    ; MODE 5 only: opens U3's LED path (dead feedback)
+XU3    LA3 KC COMP 0 OPTO CTR={CTR}                          ; TCMT1108: LED anode, LED cathode, collector, emitter
+C24    KC CM 68n IC={123*ON}                                ; compensation (KC about +25 V, REF about -HV + 2.5 V)
+R26    CM REF 12k
+* Start-up network: while +HV climbs, C25 charges from KC through D7. That current lights the LED, so the
+* loop throttles U1 before +HV reaches 102.5 V (stops the ~128 V overshoot). Idle once C25 is charged.
+R27_R28 HVP NSS 940k                                        ; 2 x 470 k: keeps C25 charged to +HV
+C25    NSS 0 1.3u IC={101*ON}                               ; 2.2 uF 250 V X7R, about 1.3 uF at 100 V [ASSUME]
+D7     KC NSS D_BAS21                                       ; BAS21: KC -> C25 during start-up
+D8     NSS HVP D_BAS21                                      ; BAS21: empties C25 into +HV at power-off
+.model D_BAS21 D(Is=5n N=1.8 Rs=1 Cjo=2p BV=250 tt=50n)     ; [ASSUME]
+.model QHV  NPN(Is=1e-14 Bf=80 Vaf=200 Cjc=4p Cje=20p Tf=1n Rb=10)
+.model DZ12 D(Is=1p N=1 BV=12 Ibv=100u Cjo=30p)
+
+* TL431: 2.495 V reference, 2 uA REF input current [DS]. Transconductance about 1.5 A/V near 1-2 mA, so the
+* rail sits within about 0.2 V of its set value. (The earlier P9 model was softer and read about 2 V low.)
+.subckt TL431 K REF A
+Vr   RI A 2.495
+Iref REF A 2u
+Bg   K A I=0.05*(1+tanh(400*(V(REF)-V(RI))))*(0.5+0.5*tanh((V(K,A)-1.8)*3))
+Ck   K A 20p
+Dcl  A K D_TL
+Dmax A K D_Z36
+.model D_TL  D(Is=1p N=1)
+.model D_Z36 D(Is=1p N=1 BV=36 Ibv=1m)
+.ends TL431
+
+* Optocoupler: LED, then collector current = CTR x LED current with a 3 us response [ASSUME]
+.subckt OPTO A K C E params: CTR=1
+Dled A M D_LED
+Vs   M K 0
+Bs   N 0 V=I(Vs)*{CTR}
+Rf   N NF 1k
+Cf   NF 0 3n
+Bc   C E I=V(NF)*tanh(V(C,E)*8)
+Cce  C E 20p
+.model D_LED D(Is=1p N=2 Rs=1 Cjo=8p)
+.ends OPTO
+
+* =====================================================================================================
+* OVER-VOLTAGE FAILSAFE (sheet OVER-VOLTAGE LATCH)
+* Secondary: one TL431 comparator per rail. Its divider has a 0.23 ms filter, so only a sustained over-voltage
+* trips it (0.23 ms: far longer than a switching cycle or a load step). When tripped it lights its own optocoupler (U5 for +HV, U6 for -HV), powered from a local 12 V
+* Zener rail. Primary: each optocoupler sets its own two-transistor latch (Q4/Q5, Q6/Q7), powered from VIN.
+* A set latch pulls UVLO low through D11 (U1 stops) and pulls its flag pin low (J4). It stays set until the
+* battery is removed or RESET (J4) is shorted to PGND.
+* =====================================================================================================
+* +HV detector (SGND referenced)
+R30_R32 HVP OVPR 199.5k                                     ; 3 x 66.5 k 0.1 %
+R33    OVPR 0 4.70k                                         ; 0.1 %: trips at 108.8 V (about 108.0-109.6 V)
+C26    OVPR 0 47n IC={2.36*ON}                              ; filter, about 0.23 ms
+XU4    OVPK OVPR 0 TL431
+R34    HVP OVPZ 100k                                        ; local 12 V rail
+D9     0 OVPZ DZ12
+R35    OVPZ OVPA 3.3k
+XU5    OVPA OVPK OVPP_C OVPP_E OPTO CTR={CTRF}
+* -HV detector (-HV referenced)
+R36_R38 0 OVNR 199.5k                                       ; 3 x 66.5 k 0.1 %
+R39    OVNR HVN 4.70k                                       ; 0.1 %: trips at -108.8 V
+C27    OVNR HVN 47n IC={2.36*ON}
+XU6    OVNK OVNR HVN TL431
+R40    0 OVNZ 100k
+D10    HVN OVNZ DZ12
+R41    OVNZ OVNA 3.3k
+XU7    OVNA OVNK OVNN_C OVNN_E OPTO CTR={CTRF}
+* fault current for MODE 6
+Ifn    HVN 0 PWL(0 0 {TFAIL} 0 {TFAIL+100u} {if(MODE==6,IFN,0)})
+* primary latches (PGND referenced, powered from VIN)
+* +HV latch: Q4 PNP, Q5 NPN
+R42    VIN OVP_TRIG 22k                                     ; U5 collector supply
+Vu5    OVP_TRIG OVPP_C 0
+Vu5e   OVPP_E LP_G 0
+R43    VIN LP_A 47k
+Q4     LP_G LP_K LP_A QBC857                                ; C, B, E
+R44    LP_A LP_K 100k
+Q5     LP_K LP_G 0 QBC847
+R45    LP_G 0 47k
+C28    LP_G 0 10n
+* -HV latch: Q6 PNP, Q7 NPN
+R46    VIN OVN_TRIG 22k
+Vu7    OVN_TRIG OVNN_C 0
+Vu7e   OVNN_E LN_G 0
+R47    VIN LN_A 47k
+Q6     LN_G LN_K LN_A QBC857
+R48    LN_A LN_K 100k
+Q7     LN_K LN_G 0 QBC847
+R49    LN_G 0 47k
+C29    LN_G 0 10n
+* D11 (BAT54A, common anode at UVLO): a set latch pulls UVLO to about 0.4 V
+D11a   UVLO LP_K D_BAT54
+D11b   UVLO LN_K D_BAT54
+* D12 (BAT54C, common cathode at RESET): shorting RESET to PGND clears both latches. J5 (OVP_DISABLE) is that
+* short as a jumper: OVPDIS = 1 models it fitted (bench bring-up: shutdown and flags off).
+D12a   LP_G RESET D_BAT54
+D12b   LN_G RESET D_BAT54
+Rrst   RESET 0 {if(OVPDIS==1,0.1,1G)}                     ; J5 jumper
+.model QBC847 NPN(IS=1.8E-14 BF=300 VAF=90 IKF=0.1 BR=7 CJC=4p CJE=10p TF=0.6n TR=50n RB=10)
+.model QBC857 PNP(IS=2E-14 BF=250 VAF=50 IKF=0.1 BR=7 CJC=5p CJE=10p TF=0.6n TR=50n RB=10)
+.model D_BAT54 D(Is=2e-7 N=1.05 Rs=0.8 Cjo=10p BV=30)
+
+* =====================================================================================================
+* CHANNEL BOARD (Rev 1, github.com/WeymenKoo/Capstone-Stimulator-Channel, 02_rev1_channel/Kicad Projects/STIM_Rev1)
+* Used in MODE 4. Node 0 is the channel board's ISO_GND (= our SGND through J3).
+* Board front end per rail: F1/F2 500 mA fuse (0.2 ohm [ASSUME]) -> RSP1/RSN1 10 ohm -> rail with C1/C2,
+* R1/R2 200 k bleeders, R52/R55 10 M monitor dividers and D1/D2 S2J reverse-polarity diodes to ISO_GND.
+* Each channel: R150/R151 0 ohm links to its own rail with C148/C149 100 nF, then the Howland pump (STIM_CH_R1).
+* =====================================================================================================
+RF1    HVP    BRD_FP {if(CHB==1,0.2,1e9)}                   ; fuse F1 (and J3/J1 contact); open when no board
+RSP1   BRD_FP BRD_P  10                                     ; [channel schematic]
+RF2    BRD_FN HVN    {if(CHB==1,0.2,1e9)}
+RSN1   BRD_N  BRD_FN 10
+CB1    BRD_P  0  0.7u                                       ; C1 1 uF 400 V X7R 1812, about 0.7 uF at 100 V [ASSUME]
+CB2    0  BRD_N  0.7u                                       ; C2
+RB1    BRD_P  0  200k                                       ; R1 bleeder
+RB2    0  BRD_N  200k                                       ; R2 bleeder
+RB52   BRD_P  0  10Meg                                      ; R52 monitor divider (rest of divider ignored)
+RB55   0  BRD_N  10Meg                                      ; R55
+DB1    0  BRD_P  D_S2J                                      ; D1 S2J: conducts only if +HV goes below ISO_GND
+DB2    BRD_N  0  D_S2J                                      ; D2
+.model D_S2J D(Is=1n N=1.7 Rs=0.05 Cjo=20p BV=600)          ; [ASSUME]
+VCMD1  CMD1 0 PWL(0 0 {TCMD+TSW/3} 0 {TCMD+TSW/3+100u} {CMD1})           ; 1 V = 1 mA, steps on at TCMD (offset 1/3 cycle so it never lands on a clock edge)
+VCMD2  CMD2 0 PWL(0 0 {TCMD+TSW/3} 0 {TCMD+TSW/3+100u} {CMD2})
+XCH1   BRD_P BRD_N CMD1 STIM_CH_R1 params: RL={RLOAD} EN={if(NCH>=1,1,0)}
+XCH2   BRD_P BRD_N CMD2 STIM_CH_R1 params: RL={RLOAD} EN={if(NCH>=2,1,0)}
+
+* STIM_CH_R1: what one Rev 1 channel draws from the rails. Pins: VRP, VRN (board rails), CMD (1 V = 1 mA).
+* Based on the channel team's STIM_RAIL model (LTSpice_SIM/models/client-board-channel-subcircuit.lib, checked
+* by them against the full transistor-level channel), updated to the Rev 1 schematic:
+*   bias string R118+R119 (88.4 k) + R120 (14.3 k) + BAS16 per side -> RB = 102.7 k (was 98.4 k)
+*   floating op-amp supply: INA149 U110 1.1 mA max + OPA197 U111 1.3 mA max [DS] -> IQ = 2.4 mA (was 4.31 mA
+*   with the TLE2141); it is carried from +HV to -HV by Q101/Q102. It is ramped in as the floating supply
+*   (about 14 % of the rail-to-rail voltage) passes the op-amps' minimum supply: full at 40 V rail-to-rail [ASSUME]
+*   load current: CMD x 1 mA through R124 (1 k) into RL, limited to the rail minus 10 V headroom [ASSUME];
+*   the PhotoMOS output switch is assumed on, the DN2540 current limiter is not modelled
+*   extra load on the pump output: U110's internal 380 k (as STIM_RAIL) and the read-back INA149 U115 (~400 k)
+* Idle (CMD = 0) at 102.5 V: about 1.0 mA bias + 2.4 mA IQ = 3.4 mA per rail per channel.
+.subckt STIM_CH_R1 VRP VRN CMD params: RL=10k R7=1k IQ=2.4m EN=1
+.param RB=102.7k
+.func pos(x) {0.5*(x+sqrt(x*x+1e-10))}                     ; smooth max(x,0), rounded over about 10 uA (helps convergence)
+CH1    VRP 0 60n                                            ; C148 100 nF 250 V X7R, about 60 nF at 100 V [ASSUME]
+CH2    0 VRN 60n                                            ; C149
+Bo     vo 0 V=max(min(V(CMD)/1k*({RL}+{R7}), V(VRP)-10), V(VRN)+10)
+Bt     it 0 V=pos((V(VRP)-V(vo)-0.6)/{RB})
+Bb     ib 0 V=pos((V(vo)-V(VRN)-0.6)/{RB})
+Bu     iu 0 V=V(vo)/({RL}+{R7})-V(it)+V(ib)+0.952*V(vo)/({RL}+{R7})*{RL}/380k+V(vo)/400k
+BP     VRP 0 I={EN}*(V(it)+{IQ}*min(max(V(VRP,VRN)/40,0),1)+pos(V(iu)))
+BN     0 VRN I={EN}*(V(ib)+{IQ}*min(max(V(VRP,VRN)/40,0),1)+pos(-V(iu)))
+.ends STIM_CH_R1
+
+* =====================================================================================================
+* SIMULATION
+* =====================================================================================================
+.options cshunt=1e-15 method=gear
+.ic V(HVP)={101.2*ON} V(HVN)={-101.2*ON} V(KC)={25*ON} V(COMP)={1.7*ON} V(UVLO)={ON*(VIN*30/180+0.125)} V(VIN)={VIN*ON} V(SS)={5*ON} V(NSS)={101*ON} V(LP_G)=0 V(LN_G)=0 V(LP_K)={VIN*ON} V(LN_K)={VIN*ON} V(LP_A)={VIN*ON} V(LN_A)={VIN*ON} V(G8)=0 V(VBF)={VIN*ON}
+.tran 100n {TEND}
+.save V(HVP) V(HVN) V(BRD_P) V(BRD_N) V(VIN) V(SW) V(CS) V(COMP) V(SS) V(UVLO) V(U1_EN) V(KC) V(NSS) V(SEC_P) V(VSNUB) I(VT1) I(VT2) I(Vmeas) V(STEP) V(VBF) V(G8) V(LP_K) V(LN_K) V(LP_G) V(LN_G) V(OVPK) V(OVNK) V(OVPR) V(OVNR,HVN)
+
+* Helper signals so every measurement below is a plain node voltage (works in LTspice and ngspice)
+
+* --- output voltage and ripple (last 1 ms) ---
+.meas TRAN HVp_avg    AVG V(HVP)  FROM={TEND-1m} TO={TEND}
+.meas TRAN HVn_avg    AVG V(HVN)  FROM={TEND-1m} TO={TEND}
+.meas TRAN HVp_ripple PP  V(HVP)  FROM={TEND-0.1m} TO={TEND}
+.meas TRAN HVn_ripple PP  V(HVN)  FROM={TEND-0.1m} TO={TEND}
+* --- before the load step, and the dip after it (modes 1, 2) ---
+.meas TRAN HVp_131mA  AVG V(HVP)  FROM=2m TO=3m
+.meas TRAN HVn_131mA  AVG V(HVN)  FROM=2m TO=3m
+.meas TRAN HVp_dip    MIN V(HVP)  FROM=3m TO={TEND}
+* --- start-up (mode 3) ---
+.meas TRAN HVp_max    MAX V(HVP)  FROM=0.3m TO={TEND}
+.meas TRAN HVn_min    MIN V(HVN)  FROM=0.3m TO={TEND}
+.meas TRAN Iin_max_5ms MAX I(Vmeas) FROM=0 TO=5m                ; battery inrush through Q8
+.meas TRAN T_VIN8     WHEN V(VIN)=8 RISE=1
+.meas TRAN P_Q8       AVG par('(V(VBF)-V(VIN))*I(Vmeas)') FROM={TEND-1m} TO={TEND}
+.meas TRAN T_OVP_trip  WHEN V(LP_K)=1 FALL=1                     ; +HV latch set
+.meas TRAN T_OVN_trip  WHEN V(LN_K)=1 FALL=1                     ; -HV latch set
+.meas TRAN T_U1_off   WHEN V(U1_EN)=2.5 FALL=1
+.meas TRAN LPK_min    MIN V(LP_K) FROM=0.3m TO={TEND}
+.meas TRAN LNK_min    MIN V(LN_K) FROM=0.3m TO={TEND}
+.meas TRAN T_100V     WHEN V(HVP)=100 RISE=1
+.meas TRAN Vin_min    MIN V(VIN)  FROM=1m TO={TEND}
+.meas TRAN UVLO_min   MIN V(UVLO) FROM=1m TO={TEND}
+.meas TRAN EN_min     MIN V(U1_EN) FROM=1m TO={TEND}                ; near 0 = U1 dropped out (UVLO)
+* --- currents and stresses: whole run (_max) and last 1 ms (_pk) ---
+.meas TRAN IT1_max    MAX I(VT1)    FROM=0.3m TO={TEND}
+.meas TRAN IT2_max    MAX I(VT2)    FROM=0.3m TO={TEND}
+.meas TRAN CS_max     MAX V(CS)     FROM=0.3m TO={TEND}
+.meas TRAN IT1_pk     MAX I(VT1)    FROM={TEND-1m} TO={TEND}
+.meas TRAN IT2_pk     MAX I(VT2)    FROM={TEND-1m} TO={TEND}
+.meas TRAN VSW_max    MAX V(SW)     FROM=0.3m TO={TEND}
+* --- power (last 1 ms). Efficiency = Pout / Pin ---
+.meas TRAN Vin_ripple PP  V(VIN)    FROM={TEND-0.1m} TO={TEND}
+.meas TRAN COMP_avg   AVG V(COMP)   FROM={TEND-1m} TO={TEND}
+.meas TRAN KC_avg     AVG V(KC)     FROM={TEND-1m} TO={TEND}
+* channel board (MODE 4): rail voltage at the board, and peak current into it through the 10 ohm resistors
+.meas TRAN BRDp_max   MAX V(BRD_P)  FROM=0.3m TO={TEND}
+.meas TRAN BRDn_min   MIN V(BRD_N)  FROM=0.3m TO={TEND}
+.meas TRAN BRDp_avg   AVG V(BRD_P)  FROM={TEND-1m} TO={TEND}
+.meas TRAN BRDn_avg   AVG V(BRD_N)  FROM={TEND-1m} TO={TEND}
+* before and after the channel commands switch on at TCMD
+.meas TRAN HVp_pre    AVG V(HVP)    FROM={TCMD-2m} TO={TCMD}
+.meas TRAN HVn_pre    AVG V(HVN)    FROM={TCMD-2m} TO={TCMD}
+.meas TRAN HVp_cmd_min MIN V(HVP)   FROM={TCMD} TO={TEND}
+.meas TRAN HVn_cmd_max MAX V(HVN)   FROM={TCMD} TO={TEND}
+.meas TRAN HVn_cmd_min MIN V(HVN)   FROM={TCMD} TO={TEND}
+.meas TRAN HVp_early AVG V(HVP) FROM={TEND-21m} TO={TEND-20m}
+.meas TRAN HVn_early AVG V(HVN) FROM={TEND-21m} TO={TEND-20m}
+.end
