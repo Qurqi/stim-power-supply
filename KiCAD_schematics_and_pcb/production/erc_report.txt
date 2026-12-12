@@ -1,0 +1,25 @@
+ERC report (2026-12-11T23:07:10, Encoding UTF8)
+Report includes: Errors
+
+***** Sheet /
+[hier_label_mismatch]: Sheet pin AGND has no matching hierarchical label inside the sheet
+    ; error
+    @(139.70 mm, 53.34 mm): Hierarchical Sheet Pin 'AGND'
+
+***** Sheet /INPUT AND CONTROLLER/
+
+***** Sheet /POWER STAGE/
+
+***** Sheet /MAIN FEEDBACK (+HV to -HV, 202.8 V)/
+
+***** Sheet /HV OUTPUTS (+HV, -HV, J3)/
+
+***** Sheet /OVER-VOLTAGE FAILSAFE AND FAULT HEADER/
+
+ ** ERC messages: 1  Errors 1  Warnings 0
+
+ ** Ignored checks:
+    - Global label only appears once in the schematic
+    - Four connection points are joined together
+    - SPICE model issue
+    - Assigned footprint doesn't match footprint filters

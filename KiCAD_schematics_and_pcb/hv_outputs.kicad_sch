@@ -2237,10 +2237,10 @@
 		(unit 1)
 		(body_style 1)
 		(exclude_from_sim no)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
-		(dnp no)
+		(in_pos_files no)
+		(dnp yes)
 		(uuid "2f46ca2e-fe43-4ad7-89b9-670c3ae40a03")
 		(property "Reference" "J3"
 			(at 153.67 168.91 0)
@@ -2465,7 +2465,7 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
+		(in_pos_files no)
 		(dnp no)
 		(uuid "6529289a-9555-444f-8e2b-9d40002fecf9")
 		(property "Reference" "TP2"
@@ -3247,7 +3247,7 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
+		(in_pos_files no)
 		(dnp no)
 		(uuid "9ef45095-e8fb-4878-a23f-e62af63c0d1b")
 		(property "Reference" "TP1"
@@ -3845,7 +3845,7 @@
 		(exclude_from_sim no)
 		(in_bom no)
 		(on_board yes)
-		(in_pos_files yes)
+		(in_pos_files no)
 		(dnp no)
 		(uuid "e866c788-09a8-41c9-bf5d-0a678e5e2781")
 		(property "Reference" "TP10"
