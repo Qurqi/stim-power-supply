@@ -2130,7 +2130,7 @@
 		)
 		(uuid "5e10f724-76dc-4021-a212-6c669e0a0531")
 	)
-	(hierarchical_label "PGND"
+	(hierarchical_label "AGND"
 		(shape passive)
 		(at 87.63 127 180)
 		(effects

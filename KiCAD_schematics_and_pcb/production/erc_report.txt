@@ -1,10 +1,7 @@
-ERC report (2026-12-11T23:07:10, Encoding UTF8)
+ERC report (2026-12-11T23:28:33, Encoding UTF8)
 Report includes: Errors
 
 ***** Sheet /
-[hier_label_mismatch]: Sheet pin AGND has no matching hierarchical label inside the sheet
-    ; error
-    @(139.70 mm, 53.34 mm): Hierarchical Sheet Pin 'AGND'
 
 ***** Sheet /INPUT AND CONTROLLER/
 
@@ -16,7 +13,7 @@ Report includes: Errors
 
 ***** Sheet /OVER-VOLTAGE FAILSAFE AND FAULT HEADER/
 
- ** ERC messages: 1  Errors 1  Warnings 0
+ ** ERC messages: 0  Errors 0  Warnings 0
 
  ** Ignored checks:
     - Global label only appears once in the schematic
